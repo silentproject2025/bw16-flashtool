@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BW16 Web Flashtool</title>
+<style>
+:root{--bg:#f3f5f2;--surf:#fff;--ink:#17201b;--mute:#5d6b63;--line:#cdd6d0;--acc:#0b7a4b;--acc-ink:#fff;--warn:#b42318;--log:#0f1612;--log-ink:#b8f0cf;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1411;--surf:#161e19;--ink:#e6efe9;--mute:#8fa097;--line:#2a372f;--acc:#3ddc97;--acc-ink:#07140d;--warn:#ff8a7a;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 2px}h2{font-size:15px;margin:0 0 10px}
+.sub{margin:0 0 14px;color:var(--mute)}
+section{background:var(--surf);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+select,input[type=text],button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:40px}
+select,input[type=text]{width:100%}
+button{cursor:pointer;background:var(--surf)}
+button.p{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.row>*{flex:1 1 140px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{flex:1}
+.tabs button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.file{display:grid;grid-template-columns:1fr 130px;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.file:first-child{border-top:0}
+.file .nm{grid-column:1/-1;font-size:13px;color:var(--mute);word-break:break-all}
+.file input[type=file]{width:100%;font-size:13px}
+.file .x{grid-column:1/-1;justify-self:start;min-height:32px;padding:4px 10px;font-size:13px}
+.bar{height:10px;background:var(--bg);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin:10px 0 4px}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.st{font-size:13px;color:var(--mute)}
+pre{margin:0;background:var(--log);color:var(--log-ink);border-radius:8px;padding:10px;height:240px;overflow:auto;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all}
+.warn{color:var(--warn);font-size:13px}.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>BW16 Web Flashtool</h1>
+<p class="sub">RTL8720DN (AmebaD) lewat Web Serial. Gunakan Chrome atau Edge lewat HTTPS.</p>
+<p id="nosup" class="warn hide">Browser ini tidak mendukung Web Serial.</p>
+
+<section>
+  <h2>Koneksi</h2>
+  <div class="row">
+    <div><label for="baud">Baud flash</label>
+      <select id="baud"><option value="115200" selected>115200 (paling aman)</option><option value="460800">460800</option><option value="921600">921600</option><option value="1500000">1500000</option></select></div>
+    <div><label for="rst">Masuk download mode</label>
+      <select id="rst"><option value="a">Otomatis (DTR=BURN, RTS=RST)</option><option value="b">Otomatis (terbalik)</option><option value="manual">Manual (BURN + RST)</option></select></div>
+  </div>
+  <div class="row"><button id="conn" class="p">Hubungkan</button><button id="dl" disabled>Masuk download mode</button><button id="chk" disabled>Cek download mode</button></div>
+  <div id="cst" class="st">Belum terhubung.</div>
+</section>
+
+<section>
+  <h2>Loader RAM</h2>
+  <label for="ldf">imgtool_flashloader_amebad.bin (4688 byte)</label>
+  <input type="file" id="ldf" accept=".bin">
+  <div id="lds" class="st">Mencari loader di situs ini...</div>
+</section>
+
+<section>
+  <h2>Flash firmware</h2>
+  <div class="tabs"><button data-m="single" aria-pressed="true">Satu image</button><button data-m="multi" aria-pressed="false">Beberapa file</button></div>
+  <div id="files"></div>
+  <div class="row"><button id="add" class="hide">Tambah file</button><label style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" id="ver"> Verifikasi (baca ulang)</label></div>
+  <button id="go" class="p" disabled style="width:100%">Flash</button>
+  <div class="bar"><i id="pb"></i></div>
+  <div id="pt" class="st">Menunggu.</div>
+</section>
+
+<section>
+  <h2>Backup dan hapus</h2>
+  <div class="row">
+    <div><label for="ra">Alamat (offset)</label><input type="text" id="ra" value="0x0"></div>
+    <div><label for="rs">Ukuran</label><input type="text" id="rs" value="0x200000"></div>
+  </div>
+  <div class="row"><button id="rd" disabled>Baca ke file</button><button id="er" disabled>Hapus area</button></div>
+  <div class="st">Backup dulu sebelum menimpa firmware bawaan. BW16 biasanya 2 MB (0x200000).</div>
+</section>
+
+<section>
+  <h2>Log</h2>
+  <pre id="log" aria-live="polite"></pre>
+  <div class="row" style="margin-top:10px">
+    <input type="text" id="tx" placeholder="Kirim ke serial monitor" aria-label="Kirim ke serial">
+    <button id="send" disabled style="flex:0 0 90px">Kirim</button><button id="clr" style="flex:0 0 90px">Bersihkan</button>
+  </div>
+</section>
+</main>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const enc=new TextEncoder(), dec=new TextDecoder(), E0=()=>new Uint8Array(0);
+const ACK=6, NAK=0x15;
+let port=null, reader=null, pumpP=null, alive=false, cur=115200, busy=false, mode="single", loader=null, rows=[];
+let rx={buf:E0(),raw:false}, nak=0, romBanner=false;
+const PRESET=[{label:"km0_boot_all.bin",addr:"0x0"},{label:"km4_boot_all.bin",addr:"0x4000"},{label:"km0_km4_image2.bin",addr:"0x6000"}];
+
+const log=t=>{const l=$("#log");l.textContent+=t;l.scrollTop=l.scrollHeight}, logln=t=>log(t+"\n");
+const st=t=>$("#pt").textContent=t, hex=n=>"0x"+(n>>>0).toString(16);
+if(!("serial" in navigator)){$("#nosup").classList.remove("hide");$("#conn").disabled=true}
+
+/* ---------- serial I/O ---------- */
+function push(v){
+  if(!rx.raw){
+    for(const b of v)if(b===NAK)nak++;
+    const t=dec.decode(v,{stream:true}).replace(/\x15/g,"");
+    if(/Flash Download Start/.test(t))romBanner=true;
+    if(t)log(t);return;
+  }
+  const n=new Uint8Array(rx.buf.length+v.length);n.set(rx.buf);n.set(v,rx.buf.length);rx.buf=n;
+}
+function startPump(){
+  alive=true;
+  pumpP=(async()=>{
+    while(alive&&port?.readable){
+      reader=port.readable.getReader();
+      try{for(;;){const{value,done}=await reader.read();if(done)break;if(value)push(value)}}catch{}
+      finally{reader.releaseLock();reader=null}
+    }
+  })();
+}
+async function stopPump(){alive=false;try{await reader?.cancel()}catch{}await pumpP}
+async function write(b){const w=port.writable.getWriter();try{await w.write(b instanceof Uint8Array?b:new Uint8Array(b))}finally{w.releaseLock()}}
+async function rd(n,to=2000){const t=Date.now()+to;while(rx.buf.length<n){if(Date.now()>t)return null;await sleep(2)}const o=rx.buf.slice(0,n);rx.buf=rx.buf.slice(n);return o}
+async function waitB(c,to=2000){const t=Date.now()+to;for(;;){const i=rx.buf.indexOf(c);if(i>=0){rx.buf=rx.buf.slice(i+1);return true}rx.buf=E0();if(Date.now()>t)return false;await sleep(2)}}
+async function wcmd(b,ack=ACK,to=2000){rx.buf=E0();await write(b);return waitB(ack,to)}
+async function reopen(baud){
+  await stopPump();await port.close();await port.open({baudRate:baud});cur=baud;
+  try{await port.setSignals({dataTerminalReady:false,requestToSend:false})}catch{}
+  startPump();await sleep(50);rx.buf=E0();
+}
+
+/* ---------- protokol AmebaD (mengikuti SharpRTL872xTool / rtltool) ---------- */
+const BAUDS=[115200,128000,153600,230400,380400,460800,500000,921600,1000000,1382400,1444400,1500000];
+async function setBaud(b){
+  if(cur===b)return true;
+  let x=0x0D;for(const e of BAUDS){if(e>=b){b=e;break}x++}
+  if(!await wcmd([5,x]))return false;
+  await reopen(b);return true;
+}
+async function rdReg(a){
+  if(!(await (async()=>{rx.buf=E0();await write([0x31,a&255,a>>8&255,a>>16&255,a>>>24]);return waitB(0x31,1500)})()))return null;
+  const d=await rd(5,500);return d&&d[4]===NAK?d.slice(0,4):null;
+}
+async function xmd(data,off,prog){
+  if(!await wcmd([7]))throw new Error("CMD_XMD tidak dijawab. Board belum di download mode?");
+  let seq=1,pos=0;
+  while(pos<data.length){
+    const rem=data.length-pos, ps=rem<=128?128:1024, n=Math.min(rem,ps);
+    const p=new Uint8Array(8+ps);p[0]=ps===128?1:2;p[1]=seq;p[2]=255-seq;
+    p[3]=off&255;p[4]=off>>8&255;p[5]=off>>16&255;p[6]=off>>>24&255;
+    p.fill(255,7,7+ps);p.set(data.subarray(pos,pos+n),7);
+    let s=0;for(let i=3;i<7+ps;i++)s+=p[i];p[7+ps]=s&255;
+    let ok=false;for(let t=0;t<4&&!ok;t++)ok=await wcmd(p,ACK,3000);
+    if(!ok)throw new Error("Paket XMODEM gagal di "+hex(off));
+    seq=(seq+1)&255;off=(off+ps)>>>0;pos+=n;prog(n);
+  }
+  if(!await wcmd([4]))throw new Error("EOT tidak di-ACK");
+}
+async function floader(baud){
+  if(!await setBaud(baud))throw new Error("Set baud gagal");
+  const r=await rdReg(0x82000);
+  if(!r||!(r[0]===33&&r[1]===32&&r[2]===8&&r[3]===0)){
+    logln("Mengirim loader ke SRAM 0x82000...");
+    await xmd(loader,0x82000,()=>{});
+    await reopen(115200);
+    if(!await setBaud(baud))throw new Error("Set baud setelah loader gagal");
+  }else logln("Loader sudah ada di RAM.");
+}
+async function erase(addr,size,prog){
+  const o0=addr&0xfff000,n=Math.ceil(size/4096);
+  logln(`Erase ${n} sektor dari ${hex(o0)}`);
+  for(let i=0;i<n;i++){
+    const o=o0+i*4096;
+    if(!await wcmd([0x17,o&255,o>>8&255,o>>16&255,1,0],ACK,5000))throw new Error("Erase gagal di "+hex(o));
+    prog(4096);
+  }
+}
+async function rflash(addr,size,prog){
+  const off=addr&0xffffff,count=Math.ceil(size/4096);
+  rx.buf=E0();await write([0x20,off&255,off>>8&255,off>>16&255,count&255,count>>8&255]);
+  const out=new Uint8Array(size);let pos=0;
+  for(let i=0;i<count*4;i++){
+    if(!await waitB(2,3000))throw new Error("Header blok baca tidak datang");
+    const h=await rd(2,1000);
+    if(!h||h[0]!==((i+1)&255)||(h[0]^255)!==h[1])throw new Error("Header blok salah");
+    const d=await rd(1025,3000);if(!d)throw new Error("Data blok tidak lengkap");
+    let s=0;for(let k=0;k<1024;k++)s+=d[k];
+    if((s&255)!==d[1024]){await write([0x18]);throw new Error("Checksum blok salah di "+hex(off+pos))}
+    const left=size-pos;
+    if(left>1024){await write([ACK]);out.set(d.subarray(0,1024),pos);pos+=1024;prog(1024)}
+    else{out.set(d.subarray(0,left),pos);await write([0x18]);prog(left);break}
+  }
+  return out;
+}
+
+/* ---------- reset / download mode ---------- */
+const roles=()=>$("#rst").value==="b"?["requestToSend","dataTerminalReady"]:["dataTerminalReady","requestToSend"];
+const auto=()=>$("#rst").value!=="manual";
+async function resetSeq(){
+  const[B,R]=roles(),s=o=>port.setSignals(o);
+  await s({[B]:false,[R]:true});await sleep(50);
+  await s({[B]:true,[R]:false});await sleep(50);
+  await s({[B]:false,[R]:false});await sleep(100);rx.buf=E0();
+}
+async function resetBoard(){const[B,R]=roles();await port.setSignals({[B]:false,[R]:true});await sleep(100);await port.setSignals({[B]:false,[R]:false})}
+async function checkRom(){
+  const n0=nak;for(let i=0;i<30&&!romBanner&&nak-n0<3;i++)await sleep(100);
+  logln(romBanner||nak-n0>=3?"Download mode terdeteksi. Segera lanjut.":"Belum terdeteksi. Coba metode terbalik atau manual.");
+}
+$("#dl").onclick=async()=>{
+  if(!auto()){logln("Manual: tahan BURN, tekan dan lepas RST, lepas BURN, lalu Cek download mode.");return}
+  nak=0;romBanner=false;try{await resetSeq();logln("Reset terkirim.");await checkRom()}catch(e){logln("Error: "+e.message)}
+};
+$("#chk").onclick=()=>{nak=0;romBanner=false;logln("Menunggu ROM 3 detik...");checkRom()};
+
+/* ---------- koneksi ---------- */
+async function connect(){
+  try{
+    port=await navigator.serial.requestPort();await port.open({baudRate:115200});cur=115200;
+    $("#cst").textContent="Terhubung, 115200 baud.";$("#conn").textContent="Putuskan";logln("Terhubung.");startPump();upd();
+  }catch(e){port=null;logln("Gagal terhubung: "+e.message)}
+}
+async function disconnect(){
+  await stopPump();try{await port.close()}catch{}port=null;
+  $("#cst").textContent="Belum terhubung.";$("#conn").textContent="Hubungkan";logln("Terputus.");upd();
+}
+$("#conn").onclick=()=>port?disconnect():connect();
+$("#send").onclick=async()=>{const v=$("#tx").value;if(!v||!port)return;await write(enc.encode(v+"\r\n"));$("#tx").value=""};
+$("#clr").onclick=()=>$("#log").textContent="";
+
+/* ---------- loader ---------- */
+function setLoader(b,src){loader=b;$("#lds").textContent=`Loader siap (${b.length} byte, ${src}).`+(b.length!==4688?" Ukuran tidak biasa, seharusnya 4688.":"")}
+$("#ldf").onchange=async e=>{const f=e.target.files[0];if(f)setLoader(new Uint8Array(await f.arrayBuffer()),f.name)};
+(async()=>{
+  try{const r=await fetch("imgtool_flashloader_amebad.bin");if(r.ok){const b=new Uint8Array(await r.arrayBuffer());if(b.length>1000&&b.length<20000){setLoader(b,"dari situs");return}}}catch{}
+  $("#lds").textContent="Loader belum ada. Pilih filenya di atas.";
+})();
+
+/* ---------- sesi flash ---------- */
+function progress(total){let d=0;return n=>{d+=n;$("#pb").style.width=Math.min(100,d/total*100)+"%";st(Math.round(Math.min(100,d/total*100))+"%")}}
+async function session(fn){
+  if(busy)return;
+  if(!loader){logln("Loader belum dipilih.");return}
+  busy=true;upd();rx.raw=true;rx.buf=E0();$("#pb").style.width="0";
+  try{
+    st("Menghubungi ROM...");
+    if(auto())await resetSeq();
+    await floader(+$("#baud").value);
+    await fn();
+    st("Selesai.");logln("Selesai.");
+  }catch(e){st("Gagal.");logln("Error: "+e.message)}
+  finally{
+    try{if(cur!==115200)await setBaud(115200)}catch{}
+    rx.raw=false;busy=false;
+    try{if(auto()){await resetBoard();logln("Board di-reset.")}else logln("Tekan RST untuk boot normal.")}catch{}
+    upd();
+  }
+}
+$("#go").onclick=()=>{
+  const items=rows.filter(r=>r.data).map(r=>({a:Number(r.addr),d:r.data,n:r.name}));
+  if(items.some(i=>!Number.isFinite(i.a)||i.a<0)){logln("Alamat tidak valid.");return}
+  const v=$("#ver").checked;
+  const total=items.reduce((s,i)=>s+Math.ceil(i.d.length/4096)*4096+i.d.length*(v?2:1),0),p=progress(total);
+  session(async()=>{
+    for(const i of items){
+      st("Menghapus "+i.n);await erase(i.a,i.d.length,p);
+      st("Menulis "+i.n);logln(`Tulis ${i.n} ke ${hex(i.a)}`);
+      await xmd(i.d,((i.a&0xffffff)|0x08000000)>>>0,p);
+      if(v){
+        st("Verifikasi "+i.n);const o=await rflash(i.a,i.d.length,p);
+        for(let k=0;k<o.length;k++)if(o[k]!==i.d[k])throw new Error(`Verifikasi gagal di offset ${hex(i.a+k)}`);
+        logln("Verifikasi cocok.");
+      }
+    }
+  });
+};
+$("#rd").onclick=()=>{
+  const a=Number($("#ra").value),s=Number($("#rs").value);
+  if(!(a>=0&&s>0&&a+s<=0x1000000)){logln("Alamat atau ukuran tidak valid.");return}
+  const p=progress(s);
+  session(async()=>{
+    st("Membaca flash");const o=await rflash(a,s,p);
+    const u=URL.createObjectURL(new Blob([o]));const l=document.createElement("a");
+    l.href=u;l.download=`dump_${hex(a)}_${hex(s)}.bin`;l.click();setTimeout(()=>URL.revokeObjectURL(u),5000);
+    logln(`Dump ${o.length} byte, CRC32 ${crc32(o)}`);
+  });
+};
+$("#er").onclick=()=>{
+  const a=Number($("#ra").value),s=Number($("#rs").value);
+  if(!(a>=0&&s>0&&a+s<=0x1000000)){logln("Alamat atau ukuran tidak valid.");return}
+  if(!confirm("Hapus area flash ini? Data lama hilang."))return;
+  session(()=>erase(a,s,progress(Math.ceil(s/4096)*4096)));
+};
+
+/* ---------- daftar file ---------- */
+function setMode(m){
+  mode=m;document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===m));
+  rows=m==="single"?[{label:"Image gabungan (alamat 0x0)",addr:"0x0",data:null,name:""}]:PRESET.map(p=>({...p,data:null,name:""}));
+  $("#add").classList.toggle("hide",m!=="multi");render();
+}
+function render(){
+  const box=$("#files");box.innerHTML="";
+  rows.forEach((r,i)=>{
+    const d=document.createElement("div");d.className="file";
+    d.innerHTML=`<div class="nm"></div><input type="file" accept=".bin,.img" aria-label="File ${i+1}"><input type="text" aria-label="Alamat ${i+1}">`;
+    d.querySelector(".nm").textContent=r.data?`${r.name} (${r.data.length} byte)`:r.label;
+    const ti=d.querySelector("input[type=text]");ti.value=r.addr;ti.oninput=()=>r.addr=ti.value.trim();
+    d.querySelector("input[type=file]").onchange=async e=>{
+      const f=e.target.files[0];if(!f)return;r.data=new Uint8Array(await f.arrayBuffer());r.name=f.name;
+      logln(`${f.name}: ${r.data.length} byte, CRC32 ${crc32(r.data)}`);render();
+    };
+    if(mode==="multi"&&i>=PRESET.length){const x=document.createElement("button");x.className="x";x.textContent="Hapus";x.onclick=()=>{rows.splice(i,1);render()};d.appendChild(x)}
+    box.appendChild(d);
+  });
+  upd();
+}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+$("#add").onclick=()=>{rows.push({label:"File tambahan",addr:"0x",data:null,name:""});render()};
+function crc32(u){let c,t=crc32.t;if(!t){t=crc32.t=[];for(let n=0;n<256;n++){c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}}c=-1;for(let i=0;i<u.length;i++)c=t[(c^u[i])&255]^(c>>>8);return hex((c^-1)>>>0)}
+function upd(){
+  const on=!!port&&!busy;
+  $("#go").disabled=!(on&&rows.some(r=>r.data));
+  for(const id of["dl","chk","send","rd","er"])$("#"+id).disabled=!on;
+}
+setMode("single");
+</script>
+</body>
+</html>
