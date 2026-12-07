@@ -167,7 +167,7 @@ async function floader(baud){
   if(!r||!(r[0]===33&&r[1]===32&&r[2]===8&&r[3]===0)){
     logln("Mengirim loader ke SRAM 0x82000...");
     await xmd(loader,0x82000,()=>{});
-    await reopen(115200);
+    await sleep(300);rx.buf=E0();
     if(!await setBaud(baud))throw new Error("Set baud setelah loader gagal");
   }else logln("Loader sudah ada di RAM.");
 }
