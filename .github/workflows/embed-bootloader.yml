@@ -1,0 +1,49 @@
+name: Embed bootloader
+
+# Jalankan manual: tab Actions > Embed bootloader > Run workflow
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ambil SDK Arduino Ameba
+        run: git clone --depth 1 https://github.com/ambiot/ambd_arduino.git /tmp/sdk
+
+      - name: Cari file bootloader
+        id: find
+        run: |
+          echo "== kandidat km0_boot_all.bin =="; find /tmp/sdk -name km0_boot_all.bin
+          echo "== kandidat km4_boot_all.bin =="; find /tmp/sdk -name km4_boot_all.bin
+          echo "== kandidat flashloader =="; find /tmp/sdk -name imgtool_flashloader_amebad.bin
+          KM0=$(find /tmp/sdk -name km0_boot_all.bin | sort | head -n1)
+          KM4=$(find /tmp/sdk -name km4_boot_all.bin | sort | head -n1)
+          [ -n "$KM0" ] || { echo "km0_boot_all.bin tidak ketemu di SDK"; exit 1; }
+          [ -n "$KM4" ] || { echo "km4_boot_all.bin tidak ketemu di SDK"; exit 1; }
+          echo "km0=$KM0" >> "$GITHUB_OUTPUT"
+          echo "km4=$KM4" >> "$GITHUB_OUTPUT"
+
+      - name: Bikin bootdata.js
+        run: |
+          LOADER=imgtool_flashloader_amebad.bin
+          [ -f "$LOADER" ] || LOADER=$(find /tmp/sdk -name imgtool_flashloader_amebad.bin | head -n1)
+          python3 tools/make_bootdata.py \
+            --km0 "${{ steps.find.outputs.km0 }}" \
+            --km4 "${{ steps.find.outputs.km4 }}" \
+            --loader "$LOADER" \
+            --out bootdata.js | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit hasilnya
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add bootdata.js
+          git diff --cached --quiet && { echo "Tidak ada perubahan."; exit 0; }
+          git commit -m "Update bootdata.js (bootloader embedded)"
+          git push
